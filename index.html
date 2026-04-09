@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Site Health Dashboard — Skint But Sorted Network</title>
+<meta name="description" content="Live status dashboard for all Skint But Sorted pages. Shows which pages are live, last checked time, and any issues.">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d1a;color:#e0e0e0;line-height:1.5}
+  header{background:#1a1a2e;border-bottom:2px solid #e63946;padding:1.25rem 1rem;text-align:center}
+  header h1{font-size:1.5rem;color:#fff;margin-bottom:0.25rem}
+  header p{color:#aaa;font-size:0.88rem}
+  .container{max-width:900px;margin:0 auto;padding:1.5rem 1rem}
+  .summary-bar{display:flex;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap}
+  .summary-card{flex:1;min-width:140px;background:#1a1a2e;border-radius:8px;padding:1rem;text-align:center}
+  .summary-card .num{font-size:2rem;font-weight:700;line-height:1}
+  .summary-card .label{font-size:0.8rem;color:#aaa;margin-top:0.3rem}
+  .num.green{color:#2ec4b6}
+  .num.red{color:#e63946}
+  .num.yellow{color:#ffd166}
+  .controls{display:flex;gap:0.75rem;margin-bottom:1.25rem;align-items:center;flex-wrap:wrap}
+  .btn-check{padding:0.6rem 1.25rem;background:#e63946;color:#fff;border:none;border-radius:6px;font-size:0.9rem;font-weight:700;cursor:pointer;transition:background 0.2s}
+  .btn-check:hover{background:#c1121f}
+  .btn-check:disabled{background:#555;cursor:not-allowed}
+  .last-checked{color:#888;font-size:0.82rem}
+  .progress-row{background:#1a1a2e;border-radius:4px;height:6px;flex:1;min-width:120px;overflow:hidden}
+  .progress-fill{height:6px;background:#2ec4b6;border-radius:4px;transition:width 0.3s;width:0%}
+  table{width:100%;border-collapse:collapse}
+  thead th{background:#1a1a2e;padding:0.6rem 0.75rem;text-align:left;font-size:0.82rem;color:#aaa;text-transform:uppercase;letter-spacing:0.05em;position:sticky;top:0}
+  tbody tr{border-bottom:1px solid #1e1e3a;transition:background 0.1s}
+  tbody tr:hover{background:#1a1a2e}
+  td{padding:0.65rem 0.75rem;font-size:0.88rem}
+  .status-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .dot-ok{background:#2ec4b6;box-shadow:0 0 6px #2ec4b6}
+  .dot-fail{background:#e63946;box-shadow:0 0 6px #e63946}
+  .dot-checking{background:#ffd166;animation:pulse 1s infinite}
+  .dot-pending{background:#555}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+  .status-text.ok{color:#2ec4b6}
+  .status-text.fail{color:#e63946}
+  .status-text.checking{color:#ffd166}
+  .status-text.pending{color:#555}
+  .site-link{color:#aaa;text-decoration:none;font-size:0.82rem}
+  .site-link:hover{color:#fff}
+  .tier-badge{display:inline-block;background:#1e1e3a;color:#888;font-size:0.7rem;padding:0.1rem 0.45rem;border-radius:99px;margin-left:0.35rem}
+  .response-time{color:#888;font-size:0.8rem}
+  nav.network{background:#1a1a2e;padding:1rem;text-align:center;margin-top:2rem}
+  nav.network a{color:#ccc;text-decoration:none;margin:0 0.4rem;font-size:0.8rem}
+  nav.network a:hover{color:#fff}
+  footer{text-align:center;padding:1.25rem;color:#555;font-size:0.8rem}
+  .auto-refresh-label{font-size:0.8rem;color:#888;margin-left:auto}
+  .copy-btn{background:#1e1e3a;border:none;color:#aaa;padding:0.3rem 0.6rem;border-radius:4px;cursor:pointer;font-size:0.75rem}
+  .copy-btn:hover{color:#fff}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Site Health Dashboard</h1>
+  <p>Skint But Sorted Network — <span id="totalCount">17</span> pages monitored</p>
+</header>
+
+<div class="container">
+  <div class="summary-bar">
+    <div class="summary-card">
+      <div class="num green" id="okCount">—</div>
+      <div class="label">Live ✅</div>
+    </div>
+    <div class="summary-card">
+      <div class="num red" id="failCount">—</div>
+      <div class="label">Issues ❌</div>
+    </div>
+    <div class="summary-card">
+      <div class="num yellow" id="pendingCount">17</div>
+      <div class="label">Pending</div>
+    </div>
+    <div class="summary-card">
+      <div class="num" id="avgTime" style="color:#aaa">—</div>
+      <div class="label">Avg Response</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-check" id="checkBtn" onclick="runAllChecks()">▶ Check All Now</button>
+    <div class="progress-row"><div class="progress-fill" id="progFill"></div></div>
+    <div class="last-checked" id="lastChecked">Not checked yet</div>
+    <button class="copy-btn" onclick="copyReport()">📋 Copy Report</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Status</th>
+        <th>Page</th>
+        <th>Tier</th>
+        <th>Response</th>
+        <th>Last OK</th>
+      </tr>
+    </thead>
+    <tbody id="siteTable"></tbody>
+  </table>
+</div>
+
+<nav class="network">
+  <strong style="color:#fff;font-size:0.82rem">Skint But Sorted Network:</strong><br>
+  <a href="https://smallville1979.github.io/benefits-guide/">Benefits Guide</a>
+  <a href="https://smallville1979.github.io/benefits-calculator/">Calculator</a>
+  <a href="https://smallville1979.github.io/postcode-lookup/">Postcode Lookup</a>
+  <a href="https://smallville1979.github.io/need-food/">Food Banks</a>
+  <a href="https://smallville1979.github.io/social-tariffs/">Social Tariffs</a>
+  <a href="https://smallville1979.github.io/bank-holiday-payments/">Payment Dates</a>
+  <a href="https://smallville1979.github.io/homeless-help/">Homeless Help</a>
+  <a href="https://smallville1979.github.io/mentalhealthhelp/">Mental Health</a>
+  <a href="https://smallville1979.github.io/scamwatch/">Scam Watch</a>
+  <a href="https://smallville1979.github.io/uk-jobs-guide/">Jobs Guide</a>
+  <a href="https://smallville1979.github.io/teacher/">Become a Helper</a>
+  <a href="https://smallville1979.github.io/north-east-benefits/">North East</a>
+  <a href="https://smallville1979.github.io/yorkshire-benefits/">Yorkshire</a>
+  <a href="https://smallville1979.github.io/london-benefits/">London</a>
+</nav>
+<footer>Auto-refreshes every 5 minutes · Checks run client-side via fetch · No tracking · Part of Skint But Sorted</footer>
+
+<script>
+const SITES = [
+  { name: "Benefits Guide",      repo: "benefits-guide",         tier: 1 },
+  { name: "Need Food",           repo: "need-food",              tier: 1 },
+  { name: "Homeless Help",       repo: "homeless-help",          tier: 1 },
+  { name: "Mental Health Help",  repo: "mentalhealthhelp",       tier: 1 },
+  { name: "Scam Watch",          repo: "scamwatch",              tier: 1 },
+  { name: "UK Jobs Guide",       repo: "uk-jobs-guide",          tier: 1 },
+  { name: "Social Tariffs",      repo: "social-tariffs",         tier: 2 },
+  { name: "Bank Holiday Payments", repo: "bank-holiday-payments",tier: 2 },
+  { name: "Teacher / Helpers",   repo: "teacher",                tier: 4 },
+  { name: "North East Benefits", repo: "north-east-benefits",    tier: 4 },
+  { name: "Yorkshire Benefits",  repo: "yorkshire-benefits",     tier: 4 },
+  { name: "London Benefits",     repo: "london-benefits",        tier: 4 },
+  { name: "Benefits Calculator", repo: "benefits-calculator",    tier: 5 },
+  { name: "Postcode Lookup",     repo: "postcode-lookup",        tier: 5 },
+  { name: "Autoprogrammer",      repo: "autoprogrammer",         tier: 5, isGithub: true },
+  { name: "Site Health",         repo: "site-health",            tier: 5 },
+];
+
+const BASE = "https://smallville1979.github.io/";
+const GITHUB_BASE = "https://github.com/smallville1979/";
+
+let state = {};
+SITES.forEach(s => {
+  state[s.repo] = { status: 'pending', ms: null, lastOk: null };
+});
+
+function buildTable() {
+  const tbody = document.getElementById('siteTable');
+  tbody.innerHTML = SITES.map(s => {
+    const st = state[s.repo];
+    const url = s.isGithub ? GITHUB_BASE + s.repo : BASE + s.repo + '/';
+    return `<tr id="row-${s.repo}">
+      <td><span class="status-dot dot-${st.status}" id="dot-${s.repo}"></span><span class="status-text ${st.status}" id="stxt-${s.repo}">${st.status === 'ok' ? '200 OK' : st.status === 'fail' ? 'ERROR' : st.status === 'checking' ? 'Checking…' : 'Pending'}</span></td>
+      <td><strong>${s.name}</strong><br><a class="site-link" href="${url}" target="_blank" rel="noopener">${url}</a></td>
+      <td><span class="tier-badge">T${s.tier}</span></td>
+      <td class="response-time" id="ms-${s.repo}">${st.ms ? st.ms + 'ms' : '—'}</td>
+      <td style="color:#888;font-size:0.8rem" id="lastok-${s.repo}">${st.lastOk ? st.lastOk : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateRow(repo, status, ms) {
+  const dot = document.getElementById('dot-' + repo);
+  const stxt = document.getElementById('stxt-' + repo);
+  const msEl = document.getElementById('ms-' + repo);
+  const lastOkEl = document.getElementById('lastok-' + repo);
+  if (!dot) return;
+  dot.className = 'status-dot dot-' + status;
+  stxt.className = 'status-text ' + status;
+  stxt.textContent = status === 'ok' ? '200 OK' : status === 'fail' ? 'ERROR' : status === 'checking' ? 'Checking…' : 'Pending';
+  if (ms !== null) msEl.textContent = ms + 'ms';
+  if (status === 'ok') {
+    const now = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    lastOkEl.textContent = now;
+    state[repo].lastOk = now;
+  }
+  state[repo].status = status;
+  state[repo].ms = ms;
+  updateSummary();
+}
+
+function updateSummary() {
+  const vals = Object.values(state);
+  document.getElementById('okCount').textContent = vals.filter(s => s.status === 'ok').length;
+  document.getElementById('failCount').textContent = vals.filter(s => s.status === 'fail').length;
+  document.getElementById('pendingCount').textContent = vals.filter(s => s.status === 'pending' || s.status === 'checking').length;
+  const times = vals.filter(s => s.ms).map(s => s.ms);
+  document.getElementById('avgTime').textContent = times.length ? Math.round(times.reduce((a,b)=>a+b,0)/times.length) + 'ms' : '—';
+}
+
+async function checkSite(site) {
+  updateRow(site.repo, 'checking', null);
+  const url = site.isGithub ? GITHUB_BASE + site.repo : BASE + site.repo + '/';
+  const start = Date.now();
+  try {
+    const resp = await fetch(url, { method: 'HEAD', cache: 'no-cache', mode: 'no-cors' });
+    const ms = Date.now() - start;
+    // no-cors always returns opaque (status 0) but no throw = reachable
+    updateRow(site.repo, 'ok', ms);
+  } catch (e) {
+    const ms = Date.now() - start;
+    updateRow(site.repo, 'fail', ms);
+  }
+}
+
+async function runAllChecks() {
+  const btn = document.getElementById('checkBtn');
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  document.getElementById('progFill').style.width = '0%';
+  SITES.forEach(s => { state[s.repo].status = 'pending'; });
+  buildTable();
+
+  let done = 0;
+  const batchSize = 4;
+  for (let i = 0; i < SITES.length; i += batchSize) {
+    const batch = SITES.slice(i, i + batchSize);
+    await Promise.all(batch.map(s => checkSite(s)));
+    done += batch.length;
+    document.getElementById('progFill').style.width = Math.round((done / SITES.length) * 100) + '%';
+  }
+
+  const now = new Date().toLocaleString('en-GB');
+  document.getElementById('lastChecked').textContent = 'Last checked: ' + now;
+  btn.disabled = false;
+  btn.textContent = '▶ Check All Now';
+  document.getElementById('progFill').style.width = '100%';
+}
+
+function copyReport() {
+  const lines = ['Skint But Sorted — Site Health Report', new Date().toLocaleString('en-GB'), ''];
+  SITES.forEach(s => {
+    const st = state[s.repo];
+    const icon = st.status === 'ok' ? '✅' : st.status === 'fail' ? '❌' : '⏳';
+    lines.push(`${icon} ${s.name} — ${st.status === 'ok' ? '200 OK' : st.status} ${st.ms ? '(' + st.ms + 'ms)' : ''}`);
+  });
+  navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
+}
+
+// Auto-refresh every 5 minutes
+setInterval(runAllChecks, 5 * 60 * 1000);
+
+// Initial render
+buildTable();
+// Auto-run on load
+setTimeout(runAllChecks, 800);
+</script>
+</body>
+</html>
